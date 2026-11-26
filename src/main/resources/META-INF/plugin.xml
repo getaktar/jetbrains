@@ -1,0 +1,80 @@
+<idea-plugin>
+    <id>com.getaktar.jetbrains</id>
+    <name>Aktar: S3, R2 and B2 Uploads</name>
+    <vendor url="https://getaktar.com">Aktar</vendor>
+
+    <description><![CDATA[
+<p>Paste a screenshot or drop a file into the editor and get a link from <b>your own</b> S3, Cloudflare R2, Backblaze B2,
+DigitalOcean Spaces or MinIO bucket. No image host in between, no files committed to the repository, and links that keep
+working without the plugin.</p>
+
+<ul>
+  <li><b>Paste and drop:</b> paste a screenshot or files copied in your file manager, or drop files on an editor, and choose
+    <b>Upload to your bucket with Aktar</b>. Markdown gets <code>![name](https://...)</code>, HTML gets <code>&lt;img&gt;</code>,
+    anything else the bare URL.</li>
+  <li><b>Upload from the Project view:</b> right-click files and choose <b>Upload with Aktar</b>. The links are copied.</li>
+  <li><b>Share code as a link:</b> select code, right-click, <b>Share Selection as a Link</b>. It goes up as a UTF-8 text file and
+    the link is copied.</li>
+  <li><b>Recent uploads:</b> copy any of the last 30 links again from <b>Tools | Aktar</b>.</li>
+  <li><b>Same naming as the Aktar apps:</b> path templates, <code>{short}</code> codes that never replace another file, and the
+    location removed from photos.</li>
+</ul>
+
+<p>Set it up from the status bar or <b>Tools | Aktar</b>: connect to the Aktar app on this computer (the IDE never sees the keys),
+add a destination from a transfer link and its 12-character code, or enter the endpoint, bucket and keys by hand. Keys you add
+are kept in the IDE's password safe, never in settings files.</p>
+
+<p>The plugin connects only to the storage endpoints and public URLs of the destinations you add, and to the Aktar app on
+127.0.0.1 when you connect it. It collects no data and sends no telemetry.</p>
+]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <notificationGroup id="Aktar" displayType="BALLOON"/>
+        <customPasteProvider id="AktarPasteProvider" order="first"
+                             implementation="com.getaktar.jetbrains.ide.AktarPasteProvider"/>
+        <fileDropHandler id="AktarFileDropHandler" order="first"
+                         implementation="com.getaktar.jetbrains.ide.AktarFileDropHandler"/>
+        <statusBarWidgetFactory id="AktarDestination"
+                                implementation="com.getaktar.jetbrains.ide.AktarStatusBarWidgetFactory"/>
+        <applicationConfigurable parentId="tools" id="com.getaktar.jetbrains.settings" displayName="Aktar"
+                                 instance="com.getaktar.jetbrains.ide.AktarConfigurable"/>
+    </extensions>
+
+    <actions>
+        <action id="Aktar.UploadSelected" class="com.getaktar.jetbrains.ide.UploadSelectedFilesAction"
+                text="Upload with Aktar" description="Upload the selected files to your bucket and copy their links">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+        </action>
+        <action id="Aktar.ShareSelection" class="com.getaktar.jetbrains.ide.ShareSelectionAction"
+                text="Share Selection as a Link" description="Upload the selection (or the whole file) as a text file and copy the link">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+
+        <group id="Aktar.ToolsMenu" text="Aktar" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="Aktar.UploadFile" class="com.getaktar.jetbrains.ide.UploadFileAction"
+                    text="Upload a File..." description="Pick files to upload with Aktar"/>
+            <reference ref="Aktar.ShareSelection"/>
+            <action id="Aktar.RecentUploads" class="com.getaktar.jetbrains.ide.RecentUploadsAction"
+                    text="Recent Uploads..." description="Copy the link of a recent upload again"/>
+            <separator/>
+            <action id="Aktar.ChooseDestination" class="com.getaktar.jetbrains.ide.ChooseDestinationAction"
+                    text="Choose Where Uploads Go..." description="Choose the destination uploads go to"/>
+            <action id="Aktar.SetUp" class="com.getaktar.jetbrains.ide.SetUpAction"
+                    text="Set Up..." description="Add a destination for uploads"/>
+            <action id="Aktar.ConnectApp" class="com.getaktar.jetbrains.ide.ConnectAppAction"
+                    text="Connect to the Aktar App..." description="Use the destinations of the Aktar app on this computer"/>
+            <action id="Aktar.DisconnectApp" class="com.getaktar.jetbrains.ide.DisconnectAppAction"
+                    text="Disconnect from the Aktar App" description="Stop using the Aktar app on this computer"/>
+            <action id="Aktar.AddFromTransfer" class="com.getaktar.jetbrains.ide.AddFromTransferAction"
+                    text="Add a Destination from a Transfer Link..." description="Add a destination shared from Aktar on another device"/>
+            <action id="Aktar.AddManually" class="com.getaktar.jetbrains.ide.AddManuallyAction"
+                    text="Add a Destination Manually..." description="Enter an endpoint, bucket, public URL and keys"/>
+            <action id="Aktar.RemoveDestination" class="com.getaktar.jetbrains.ide.RemoveDestinationAction"
+                    text="Remove a Destination..." description="Remove a destination and its keys from the IDE"/>
+        </group>
+    </actions>
+</idea-plugin>
