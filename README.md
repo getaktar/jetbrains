@@ -4,6 +4,8 @@ Paste a screenshot into a Markdown file and get a link from **your own** S3, Clo
 
 Works in IntelliJ IDEA, WebStorm, PyCharm, GoLand, PhpStorm, RubyMine, CLion, Rider, RustRover, DataGrip, Android Studio and the other IDEs built on the IntelliJ Platform, 2024.3 and later. It only uses platform APIs.
 
+![Pasting a screenshot into a Markdown file: Aktar asks whether to upload it to your bucket](docs/paste.png)
+
 ## What it does
 
 - **Paste and drop:** paste a screenshot or files copied in Finder, Explorer or your file manager, or drop files on an editor, and choose **Upload to your bucket with Aktar**. Markdown gets `![name](https://…)`, HTML (and Vue, Svelte, Astro, PHP and similar) gets `<img>`, anything else the bare URL. Text and copies made inside the IDE paste as before. In **Settings | Tools | Aktar** you can make uploading the default, or turn it off and leave pastes and drops to the IDE.
