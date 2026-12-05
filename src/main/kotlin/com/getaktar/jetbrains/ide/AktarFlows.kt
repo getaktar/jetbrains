@@ -241,7 +241,7 @@ object AktarFlows {
     // Choosing and removing
 
     private fun describe(destination: DestinationConfig): String =
-        if (destination.fromApp) "through the Aktar app" else destination.preset.displayName
+        if (destination.fromApp) throughTheApp(destination.appKind) else destination.preset.displayName
 
     fun chooseDestination(project: Project?) {
         val bridge = AppBridge.getInstance()
@@ -266,7 +266,7 @@ object AktarFlows {
             .setRenderer(
                 textRenderer<DestinationConfig?>(
                     icon = { value -> if (value == null) AllIcons.General.Add else if (value.id == current?.id) AllIcons.Actions.Checked else null },
-                    tooltip = { it?.publicBaseURL },
+                    tooltip = { it?.publicBaseURL?.ifEmpty { null } },
                 ) { value -> if (value == null) "Add a Destination…" else "${value.name}  (${describe(value)})" },
             )
             .setItemChosenCallback { value ->

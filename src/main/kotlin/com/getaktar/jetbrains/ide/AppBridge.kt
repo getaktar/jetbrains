@@ -13,6 +13,18 @@ import com.getaktar.jetbrains.core.ProviderPreset
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 
+/** What an app destination that isn't S3 is called, or null for S3. */
+fun appKindName(kind: String?): String? = when (kind) {
+    "http" -> "Custom Uploader"
+    "webdav" -> "WebDAV"
+    "sftp" -> "SFTP"
+    else -> null
+}
+
+/** "through the Aktar app", with what the destination is when it isn't S3. */
+fun throughTheApp(kind: String?): String =
+    appKindName(kind)?.let { "$it, through the Aktar app" } ?: "through the Aktar app"
+
 sealed class BridgeState {
     object Off : BridgeState()
     object Checking : BridgeState()
@@ -124,10 +136,11 @@ class AppBridge {
         for (app in destinations) {
             val id = app.id.uppercase()
             val index = current.indexOfFirst { it.id.uppercase() == id }
+            val appKind = app.kind.takeIf { it != "s3" }
             if (index >= 0) {
                 val existing = current[index]
-                if (existing.name != app.name || existing.bucket != app.bucket || existing.publicBaseURL != app.publicBaseURL || !existing.fromApp) {
-                    current[index] = existing.copy(name = app.name, bucket = app.bucket, publicBaseURL = app.publicBaseURL, fromApp = true)
+                if (existing.name != app.name || existing.bucket != app.bucket || existing.publicBaseURL != app.publicBaseURL || !existing.fromApp || existing.appKind != appKind) {
+                    current[index] = existing.copy(name = app.name, bucket = app.bucket, publicBaseURL = app.publicBaseURL, fromApp = true, appKind = appKind)
                     changed = true
                 }
                 continue
@@ -145,6 +158,7 @@ class AppBridge {
                     objectPathTemplate = ObjectKey.DEFAULT_KEY_TEMPLATE,
                     forcePathStyle = false,
                     fromApp = true,
+                    appKind = appKind,
                 ),
             )
             changed = true

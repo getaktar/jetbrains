@@ -45,6 +45,8 @@ data class DestinationConfig(
     val isPrivate: Boolean = false,
     /** Came from the Aktar app on this computer; used through it. */
     val fromApp: Boolean = false,
+    /** The app's kind for a destination that isn't S3: "webdav", "sftp" or "http" (a Custom Uploader). */
+    val appKind: String? = null,
 )
 
 data class StorageCredentials(

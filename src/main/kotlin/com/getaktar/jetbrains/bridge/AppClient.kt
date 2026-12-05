@@ -75,6 +75,8 @@ data class AppStatus(val app: String, val version: String, val apiVersion: Int, 
 data class AppDestination(
     val id: String,
     val name: String,
+    /** "s3", "webdav", "sftp" or "http" (a Custom Uploader). Older apps leave it out: "s3". */
+    val kind: String = "s3",
     val provider: String,
     val providerName: String,
     val bucket: String,
@@ -152,6 +154,7 @@ class AppClient(val connection: AppConnection) {
             AppDestination(
                 id = id,
                 name = d["name"] as? String ?: "",
+                kind = d["kind"] as? String ?: "s3",
                 provider = d["provider"] as? String ?: "",
                 providerName = d["providerName"] as? String ?: "",
                 bucket = d["bucket"] as? String ?: "",

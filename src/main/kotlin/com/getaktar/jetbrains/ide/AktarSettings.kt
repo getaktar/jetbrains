@@ -51,6 +51,7 @@ class DestinationBean {
     var shortCache: Boolean? = null
     var isPrivate: Boolean = false
     var fromApp: Boolean = false
+    var appKind: String? = null
 
     fun toConfig(): DestinationConfig? {
         val providerPreset = ProviderPreset.fromId(preset) ?: return null
@@ -69,6 +70,7 @@ class DestinationBean {
             shortCache = shortCache,
             isPrivate = isPrivate,
             fromApp = fromApp,
+            appKind = appKind,
         )
     }
 
@@ -87,6 +89,7 @@ class DestinationBean {
             shortCache = config.shortCache
             isPrivate = config.isPrivate
             fromApp = config.fromApp
+            appKind = config.appKind
         }
     }
 }
