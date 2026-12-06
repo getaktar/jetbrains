@@ -13,17 +13,37 @@ import com.getaktar.jetbrains.core.ProviderPreset
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 
-/** What an app destination that isn't S3 is called, or null for S3. */
-fun appKindName(kind: String?): String? = when (kind) {
-    "http" -> "Custom Uploader"
-    "webdav" -> "WebDAV"
-    "sftp" -> "SFTP"
-    else -> null
+/**
+ * What an app destination that isn't S3 is called, or null for S3. The
+ * preset or upload provider names it first ("nextcloud" is a WebDAV kind,
+ * "ftps" an FTP one, "imgur" a Custom Uploader), then the kind. A kind this
+ * version doesn't know yet is "Aktar destination".
+ */
+fun appKindName(kind: String?, provider: String? = null): String? {
+    when (provider) {
+        "nextcloud" -> return "Nextcloud"
+        "ftps" -> return "FTPS"
+        "localFolder" -> return "Local Folder"
+        "imgur" -> return "Imgur"
+    }
+    return when (kind) {
+        null, "", "s3" -> null
+        "http" -> "Custom Uploader"
+        "webdav" -> "WebDAV"
+        "sftp" -> "SFTP"
+        "ftp" -> "FTP"
+        "scp" -> "SCP"
+        "github" -> "GitHub"
+        "immich" -> "Immich"
+        "pcloud" -> "pCloud"
+        "local" -> "Local Folder"
+        else -> "Aktar destination"
+    }
 }
 
 /** "through the Aktar app", with what the destination is when it isn't S3. */
-fun throughTheApp(kind: String?): String =
-    appKindName(kind)?.let { "$it, through the Aktar app" } ?: "through the Aktar app"
+fun throughTheApp(kind: String?, provider: String? = null): String =
+    appKindName(kind, provider)?.let { "$it, through the Aktar app" } ?: "through the Aktar app"
 
 sealed class BridgeState {
     object Off : BridgeState()
@@ -137,10 +157,22 @@ class AppBridge {
             val id = app.id.uppercase()
             val index = current.indexOfFirst { it.id.uppercase() == id }
             val appKind = app.kind.takeIf { it != "s3" }
+            val appProvider = if (appKind == null) null else (app.uploadProvider ?: app.provider.ifEmpty { null })
+            val appKeyLinks = app.effectiveCapabilities.keyLinks
             if (index >= 0) {
                 val existing = current[index]
-                if (existing.name != app.name || existing.bucket != app.bucket || existing.publicBaseURL != app.publicBaseURL || !existing.fromApp || existing.appKind != appKind) {
-                    current[index] = existing.copy(name = app.name, bucket = app.bucket, publicBaseURL = app.publicBaseURL, fromApp = true, appKind = appKind)
+                if (existing.name != app.name || existing.bucket != app.bucket || existing.publicBaseURL != app.publicBaseURL || !existing.fromApp ||
+                    existing.appKind != appKind || existing.appProvider != appProvider || existing.appKeyLinks != appKeyLinks
+                ) {
+                    current[index] = existing.copy(
+                        name = app.name,
+                        bucket = app.bucket,
+                        publicBaseURL = app.publicBaseURL,
+                        fromApp = true,
+                        appKind = appKind,
+                        appProvider = appProvider,
+                        appKeyLinks = appKeyLinks,
+                    )
                     changed = true
                 }
                 continue
@@ -159,6 +191,8 @@ class AppBridge {
                     forcePathStyle = false,
                     fromApp = true,
                     appKind = appKind,
+                    appProvider = appProvider,
+                    appKeyLinks = appKeyLinks,
                 ),
             )
             changed = true

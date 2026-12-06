@@ -1,6 +1,8 @@
 package com.getaktar.jetbrains
 
 import com.getaktar.jetbrains.bridge.AppApi
+import com.getaktar.jetbrains.bridge.AppCapabilities
+import com.getaktar.jetbrains.bridge.AppDestination
 import com.getaktar.jetbrains.core.ContentType
 import com.getaktar.jetbrains.core.Exif
 import com.getaktar.jetbrains.core.Json
@@ -13,6 +15,8 @@ import com.getaktar.jetbrains.core.StorageError
 import com.getaktar.jetbrains.core.StorageErrorKind
 import com.getaktar.jetbrains.core.Transfer
 import com.getaktar.jetbrains.core.WorkspaceContext
+import com.getaktar.jetbrains.ide.appKindName
+import com.getaktar.jetbrains.ide.throughTheApp
 import com.getaktar.jetbrains.s3.Endpoint
 import com.getaktar.jetbrains.s3.ParsedEndpoint
 import com.getaktar.jetbrains.s3.S3Client
@@ -355,6 +359,52 @@ class CoreTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test
+    fun `app destinations are named by provider, then kind`() {
+        assertNull(appKindName(null))
+        assertNull(appKindName("s3", "cloudflareR2"))
+        val names = mapOf(
+            ("webdav" to "webdav") to "WebDAV",
+            ("webdav" to "nextcloud") to "Nextcloud",
+            ("sftp" to "sftp") to "SFTP",
+            ("http" to "customHTTP") to "Custom Uploader",
+            ("http" to "imgur") to "Imgur",
+            ("ftp" to "ftp") to "FTP",
+            ("ftp" to "ftps") to "FTPS",
+            ("scp" to "scp") to "SCP",
+            ("github" to "github") to "GitHub",
+            ("immich" to "immich") to "Immich",
+            ("pcloud" to "pcloud") to "pCloud",
+            ("local" to "localFolder") to "Local Folder",
+            ("future" to "future") to "Aktar destination",
+        )
+        for ((pair, name) in names) assertEquals(pair.toString(), name, appKindName(pair.first, pair.second))
+        assertEquals("SFTP, through the Aktar app", throughTheApp("sftp"))
+        assertEquals("through the Aktar app", throughTheApp(null))
+    }
+
+    @Test
+    fun `app capabilities are read, or follow the kind for older apps`() {
+        val sent = AppCapabilities.parse(mapOf("keys" to true, "keyLinks" to false, "delete" to true, "list" to "yes"))
+        assertEquals(AppCapabilities(keys = true, delete = true), sent)
+        assertNull(AppCapabilities.parse(null))
+        val s3 = AppCapabilities.fallback("s3")
+        assertTrue(s3.keys && s3.keyLinks && s3.temporaryLinks && s3.expiryRules && s3.fileRequests && s3.delete)
+        assertEquals(s3, AppCapabilities.fallback(null))
+        for (kind in listOf("webdav", "sftp")) {
+            val c = AppCapabilities.fallback(kind)
+            assertTrue(c.keys && c.keyLinks && c.list && c.delete)
+            assertFalse(c.temporaryLinks || c.expiryRules || c.fileRequests)
+        }
+        val http = AppCapabilities.fallback("http")
+        assertFalse(http.keys || http.list || http.copy || http.rename || http.keyLinks)
+        assertEquals(AppCapabilities(), AppCapabilities.fallback("pcloud"))
+        val old = AppDestination(id = "d", name = "D", kind = "webdav", provider = "webdav", providerName = "WebDAV", bucket = "", publicBaseURL = "", isDefault = false)
+        assertFalse(old.effectiveCapabilities.temporaryLinks)
+        val nextcloud = old.copy(provider = "nextcloud", capabilities = AppCapabilities(keys = true))
+        assertFalse(nextcloud.effectiveCapabilities.keyLinks)
     }
 
     // JSON

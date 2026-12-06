@@ -52,6 +52,8 @@ class DestinationBean {
     var isPrivate: Boolean = false
     var fromApp: Boolean = false
     var appKind: String? = null
+    var appProvider: String? = null
+    var appKeyLinks: Boolean = true
 
     fun toConfig(): DestinationConfig? {
         val providerPreset = ProviderPreset.fromId(preset) ?: return null
@@ -71,6 +73,8 @@ class DestinationBean {
             isPrivate = isPrivate,
             fromApp = fromApp,
             appKind = appKind,
+            appProvider = appProvider,
+            appKeyLinks = appKeyLinks,
         )
     }
 
@@ -90,6 +94,8 @@ class DestinationBean {
             isPrivate = config.isPrivate
             fromApp = config.fromApp
             appKind = config.appKind
+            appProvider = config.appProvider
+            appKeyLinks = config.appKeyLinks
         }
     }
 }

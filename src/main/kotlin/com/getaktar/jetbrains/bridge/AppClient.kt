@@ -72,17 +72,87 @@ data class AppConnection(val port: Int, val token: String)
 
 data class AppStatus(val app: String, val version: String, val apiVersion: Int, val defaultDestinationId: String?)
 
+/**
+ * What an app destination can do, as Aktar for Mac 0.28 / desktop 0.22 and
+ * later send it in `capabilities`. Older apps don't: [fallback] gives what
+ * their kinds could do.
+ */
+data class AppCapabilities(
+    /** Files are addressed by an object key (not a Custom Uploader or Immich). */
+    val keys: Boolean = false,
+    val list: Boolean = false,
+    val copy: Boolean = false,
+    val rename: Boolean = false,
+    val temporaryLinks: Boolean = false,
+    val expiryRules: Boolean = false,
+    val fileRequests: Boolean = false,
+    val sharePages: Boolean = false,
+    /** Links can be made from the key and the Public Base URL; when false, only the link the app returns is the file's. */
+    val keyLinks: Boolean = false,
+    val exists: Boolean = false,
+    val delete: Boolean = false,
+) {
+    companion object {
+        private val ALL = AppCapabilities(
+            keys = true, list = true, copy = true, rename = true, temporaryLinks = true, expiryRules = true,
+            fileRequests = true, sharePages = true, keyLinks = true, exists = true, delete = true,
+        )
+
+        /**
+         * Before capabilities were sent: S3 could do everything; WebDAV and
+         * SFTP had no temporary links, Delete After rules or file requests; a
+         * Custom Uploader had no keys. Kinds this doesn't know get nothing.
+         */
+        fun fallback(kind: String?): AppCapabilities = when (kind?.lowercase()) {
+            null, "", "s3" -> ALL
+            "webdav", "sftp" -> ALL.copy(temporaryLinks = false, expiryRules = false, fileRequests = false)
+            "http" -> AppCapabilities(delete = true)
+            else -> AppCapabilities()
+        }
+
+        fun parse(value: Any?): AppCapabilities? {
+            val map = value as? Map<*, *> ?: return null
+            fun flag(name: String) = map[name] as? Boolean ?: false
+            return AppCapabilities(
+                keys = flag("keys"),
+                list = flag("list"),
+                copy = flag("copy"),
+                rename = flag("rename"),
+                temporaryLinks = flag("temporaryLinks"),
+                expiryRules = flag("expiryRules"),
+                fileRequests = flag("fileRequests"),
+                sharePages = flag("sharePages"),
+                keyLinks = flag("keyLinks"),
+                exists = flag("exists"),
+                delete = flag("delete"),
+            )
+        }
+    }
+}
+
 data class AppDestination(
     val id: String,
     val name: String,
-    /** "s3", "webdav", "sftp" or "http" (a Custom Uploader). Older apps leave it out: "s3". */
+    /**
+     * "s3", "webdav", "sftp", "http" (a Custom Uploader, or a service like
+     * Imgur), "ftp", "scp", "github", "immich", "pcloud" or "local". Older
+     * apps leave it out: "s3".
+     */
     val kind: String = "s3",
+    /** The preset: "cloudflareR2", "nextcloud" (kind webdav), "ftps" (kind ftp), "localFolder" and so on. */
     val provider: String,
     val providerName: String,
     val bucket: String,
     val publicBaseURL: String,
     val isDefault: Boolean,
-)
+    /** A service from the app's upload provider list ("imgur"), for kind http. */
+    val uploadProvider: String? = null,
+    /** Null from apps that don't send it; see [effectiveCapabilities]. */
+    val capabilities: AppCapabilities? = null,
+) {
+    /** What the app said, or what an older app's kind could do. */
+    val effectiveCapabilities: AppCapabilities get() = capabilities ?: AppCapabilities.fallback(kind)
+}
 
 data class AppUpload(val id: String, val filename: String, val objectKey: String, val url: String, val destinationId: String, val size: Long)
 
@@ -160,6 +230,8 @@ class AppClient(val connection: AppConnection) {
                 bucket = d["bucket"] as? String ?: "",
                 publicBaseURL = d["publicBaseURL"] as? String ?: "",
                 isDefault = d["isDefault"] as? Boolean ?: false,
+                uploadProvider = (d["uploadProvider"] as? String)?.ifEmpty { null },
+                capabilities = AppCapabilities.parse(d["capabilities"]),
             )
         }
     }

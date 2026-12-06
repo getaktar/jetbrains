@@ -241,7 +241,7 @@ object AktarFlows {
     // Choosing and removing
 
     private fun describe(destination: DestinationConfig): String =
-        if (destination.fromApp) throughTheApp(destination.appKind) else destination.preset.displayName
+        if (destination.fromApp) throughTheApp(destination.appKind, destination.appProvider) else destination.preset.displayName
 
     fun chooseDestination(project: Project?) {
         val bridge = AppBridge.getInstance()

@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Destinations from the Aktar app that aren't S3 buckets are labelled as what they are: Custom Uploader, WebDAV or SFTP.
+## 0.1.1
+
+- Destinations from the Aktar app that aren't S3 buckets are labelled as what they are: Custom Uploader, WebDAV or SFTP, and with Aktar for Mac 0.28 / desktop 0.22 also FTP, FTPS, SCP, Nextcloud, GitHub, Immich, pCloud, Local Folder and Imgur.
+- The app's destination capabilities are read (older apps: by kind). A destination whose links the app makes itself (a Nextcloud share link, pCloud, Immich, a Custom Uploader), or that isn't S3, is only ever used through the app: the plugin never makes a link from its key, even with keys on this computer.
 
 ## 0.1.0
 

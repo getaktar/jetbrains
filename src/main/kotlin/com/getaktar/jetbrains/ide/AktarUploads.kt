@@ -104,6 +104,12 @@ object AktarUploads {
                 if (error.kind != AppErrorKind.NOT_RUNNING) throw error
             }
         }
+        // Keys here only ever reach an S3 bucket, whose links are made from
+        // the key. A destination the app says can't have such links (or that
+        // isn't S3) goes through the app or not at all.
+        if (destination.fromApp && (destination.appKind != null || !destination.appKeyLinks)) {
+            throw StorageError(StorageErrorKind.Unknown("“${destination.name}” is used through the Aktar app. Open Aktar and try again."))
+        }
         val credentials = AktarSecrets.credentials(destination.id)
             ?: if (destination.fromApp) {
                 throw StorageError(StorageErrorKind.Unknown("“${destination.name}” is used through the Aktar app. Open Aktar and try again."))

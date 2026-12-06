@@ -19,7 +19,7 @@ class AktarConfigurable : BoundConfigurable("Aktar") {
         destinationLabel.text = if (destination == null) {
             "No destination yet."
         } else {
-            "Uploads go to ${destination.name}${if (destination.fromApp) " (${throughTheApp(destination.appKind)})" else ""}."
+            "Uploads go to ${destination.name}${if (destination.fromApp) " (${throughTheApp(destination.appKind, destination.appProvider)})" else ""}."
         }
         appLabel.text = AppBridge.getInstance().describe()
     }

@@ -45,8 +45,20 @@ data class DestinationConfig(
     val isPrivate: Boolean = false,
     /** Came from the Aktar app on this computer; used through it. */
     val fromApp: Boolean = false,
-    /** The app's kind for a destination that isn't S3: "webdav", "sftp" or "http" (a Custom Uploader). */
+    /**
+     * The app's kind for a destination that isn't S3: "webdav", "sftp",
+     * "http" (a Custom Uploader), "ftp", "scp", "github", "immich", "pcloud"
+     * or "local".
+     */
     val appKind: String? = null,
+    /** The app's preset, or its upload provider ("imgur"), to name it: "nextcloud", "ftps", "localFolder" and so on. */
+    val appProvider: String? = null,
+    /**
+     * The app says links can be made from a key and the Public Base URL.
+     * When false (a Nextcloud share link, pCloud, Immich, a Custom Uploader),
+     * the plugin never builds a link itself: only the app's link is used.
+     */
+    val appKeyLinks: Boolean = true,
 )
 
 data class StorageCredentials(
