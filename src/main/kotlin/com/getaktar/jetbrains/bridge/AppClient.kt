@@ -25,13 +25,21 @@ object AppApi {
     const val DEFAULT_PORT = 47913
     const val HELLO_PREFIX = "aktar-hello-v1:"
 
+    /**
+     * The id the app knows a token by: the first 16 lowercase hex characters
+     * of SHA-256 over the token's UTF-8 bytes. Sent as `client=` in
+     * /v1/hello, so an app with a token per client proves itself with this
+     * one; older apps ignore it and answer with their only token.
+     */
+    fun tokenId(token: String): String = SigV4.sha256Hex(token).take(16)
+
     /** The proof the app has to give: HMAC-SHA256 of the nonce, keyed with the token. */
     fun helloProof(token: String, nonce: String): String =
         Hex.encode(SigV4.hmac(token.toByteArray(Charsets.UTF_8), "$HELLO_PREFIX$nonce"))
 
-    private val APP_TOKEN = Regex("^[0-9a-f]{32,128}\\z", RegexOption.IGNORE_CASE)
+    private val APP_TOKEN = Regex("^(?:[0-9a-f]{32,128}|akt_[A-Za-z0-9_-]{43})\\z", RegexOption.IGNORE_CASE)
 
-    /** Only the token format the apps hand out: hex, 32 to 128 characters. */
+    /** Only the token formats the apps hand out: hex, 32 to 128 characters (the Default token), or `akt_` and 43 base64url characters (a token of its own). */
     fun isAppToken(text: String): Boolean = APP_TOKEN.matches(text.trim())
 
     /** Where `aktar login` keeps the CLI's connection on this computer. */
@@ -190,7 +198,7 @@ class AppClient(val connection: AppConnection) {
     private fun hello() {
         val nonce = Hex.encode(ByteArray(32).also { random.nextBytes(it) })
         val reply = try {
-            request("GET", "hello", query = mapOf("nonce" to nonce), anonymous = true)
+            request("GET", "hello", query = mapOf("nonce" to nonce, "client" to AppApi.tokenId(connection.token)), anonymous = true)
         } catch (error: AppError) {
             if (error.kind != AppErrorKind.NOT_RUNNING && error.status != null) {
                 throw AppError(AppErrorKind.UNVERIFIED, "This Aktar is too old to connect. Update to Aktar for Mac 0.18.0 or Windows 0.11.0 or later.", error.status)

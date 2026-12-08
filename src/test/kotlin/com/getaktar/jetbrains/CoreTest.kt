@@ -343,6 +343,10 @@ class CoreTest {
             AppApi.helloProof("tok", "n"),
         )
         assertEquals(64, AppApi.helloProof("0123456789abcdef0123456789abcdef", "abc").length)
+        // The token's id for /v1/hello's client=: SHA-256, first 16 hex characters.
+        assertEquals("ba7816bf8f01cfea", AppApi.tokenId("abc"))
+        assertTrue(AppApi.isAppToken("akt_" + "Ab9_-".repeat(8) + "xyz"))
+        assertFalse(AppApi.isAppToken("akt_short"))
     }
 
     @Test
