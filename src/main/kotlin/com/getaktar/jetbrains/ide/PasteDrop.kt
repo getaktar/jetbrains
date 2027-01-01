@@ -27,6 +27,7 @@ import java.awt.image.BufferedImage
 import java.awt.image.MultiResolutionImage
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import javax.imageio.ImageIO
 
 /** Reading files and images out of a paste or a drop, and writing the links back into the editor. */
@@ -38,7 +39,7 @@ object EditorUploads {
 
     private fun pendingFromFiles(files: List<File>): List<PendingFile> = files.map { file ->
         val virtual = LocalFileSystem.getInstance().findFileByIoFile(file)
-        PendingFile(file.name, virtual) { file.readBytes() }
+        PendingFile(file.name, virtual, file.length()) { file.readBytes() }
     }
 
     /** A copy made inside the IDE (the Project view, an editor): that pastes the way it always did. */
@@ -58,10 +59,12 @@ object EditorUploads {
                 if (regular.isNotEmpty()) return pendingFromFiles(regular)
             }
             if (transferable.isDataFlavorSupported(DataFlavor.imageFlavor)) {
-                val image = transferable.getTransferData(DataFlavor.imageFlavor) as? Image ?: return emptyList()
-                // Encoded now: the clipboard may hold something else by the time the upload starts.
-                val png = toPng(image) ?: return emptyList()
-                return listOf(PendingFile(Links.pastedName("image.png"), null) { png })
+                // Taken now: the clipboard may hold something else by the time the upload starts. Encoded then:
+                // a big screenshot takes long enough to notice, and a paste runs on the UI thread.
+                val image = largest(transferable.getTransferData(DataFlavor.imageFlavor) as? Image ?: return emptyList())
+                val (width, height) = image.getWidth(null) to image.getHeight(null)
+                if (width <= 0 || height <= 0) return emptyList()
+                return listOf(PendingFile(Links.pastedName("image.png"), null, width.toLong() * height * 4) { toPng(image, width, height) })
             }
         } catch (_: Exception) {
             return emptyList()
@@ -75,12 +78,11 @@ object EditorUploads {
         return transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) || transferable.isDataFlavorSupported(DataFlavor.imageFlavor)
     }
 
-    private fun toPng(source: Image): ByteArray? {
-        // On a HiDPI screen the clipboard image has several resolutions: the largest is the real one.
-        val image = if (source is MultiResolutionImage) source.resolutionVariants.maxByOrNull { it.getWidth(null).toLong() * it.getHeight(null) } ?: source else source
-        val width = image.getWidth(null)
-        val height = image.getHeight(null)
-        if (width <= 0 || height <= 0) return null
+    /** On a HiDPI screen the clipboard image has several resolutions: the largest is the real one. */
+    private fun largest(source: Image): Image =
+        if (source is MultiResolutionImage) source.resolutionVariants.maxByOrNull { it.getWidth(null).toLong() * it.getHeight(null) } ?: source else source
+
+    private fun toPng(image: Image, width: Int, height: Int): ByteArray {
         val buffered = if (image is BufferedImage) {
             image
         } else {
@@ -95,7 +97,7 @@ object EditorUploads {
             }
         }
         val out = ByteArrayOutputStream()
-        if (!ImageIO.write(buffered, "png", out)) return null
+        if (!ImageIO.write(buffered, "png", out)) throw IOException("The image couldn’t be read.")
         return out.toByteArray()
     }
 
@@ -243,7 +245,7 @@ class AktarFileDropHandler : FileDropHandler {
         val project = e.project
         ApplicationManager.getApplication().invokeLater {
             if (project.isDisposed || editor.isDisposed) return@invokeLater
-            val pending = files.map { file -> PendingFile(file.name, LocalFileSystem.getInstance().findFileByIoFile(file)) { file.readBytes() } }
+            val pending = files.map { file -> PendingFile(file.name, LocalFileSystem.getInstance().findFileByIoFile(file), file.length()) { file.readBytes() } }
             val offset = editor.caretModel.offset
             val marker = editor.document.createRangeMarker(offset, offset)
             if (mode == PasteMode.UPLOAD) {

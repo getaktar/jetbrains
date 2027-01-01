@@ -69,7 +69,9 @@ class AppBridge {
         private set
 
     private var client: AppClient? = null
+    @Volatile
     private var checkedAt = 0L
+    private val freshLock = Any()
 
     companion object {
         /** A check younger than this is trusted before an upload. */
@@ -106,11 +108,10 @@ class AppBridge {
         settings.save(settings.all().filter { !it.fromApp })
     }
 
-    /** Checks again unless a check just succeeded. */
-    fun ensureFresh(): BridgeState {
+    /** Checks again unless a check just succeeded. One check for all the uploads that ask at the same time. */
+    fun ensureFresh(): BridgeState = synchronized(freshLock) {
         val current = state
-        if (current is BridgeState.Connected && System.currentTimeMillis() - checkedAt < FRESH_MS) return current
-        return refresh()
+        if (current is BridgeState.Connected && System.currentTimeMillis() - checkedAt < FRESH_MS) current else refresh()
     }
 
     fun refresh(): BridgeState {

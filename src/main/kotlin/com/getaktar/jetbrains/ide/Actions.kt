@@ -19,7 +19,7 @@ abstract class AktarAction : AnAction(), DumbAware {
 
 private fun uploadFiles(project: Project?, files: List<VirtualFile>) {
     if (files.any { it.isDirectory }) Notify.warning(project, "Folders can’t be uploaded yet. Select the files inside instead.")
-    val pending = files.filter { !it.isDirectory }.map { file -> PendingFile(file.name, file) { file.contentsToByteArray() } }
+    val pending = files.filter { !it.isDirectory }.map { file -> PendingFile(file.name, file, file.length) { file.contentsToByteArray() } }
     if (pending.isEmpty()) return
     AktarUploads.uploadInBackground(project, pending, null) { AktarUploads.announce(project, it) }
 }
@@ -65,7 +65,7 @@ class ShareSelectionAction : AktarAction() {
         val file = FileDocumentManager.getInstance().getFile(editor.document)
         val name = Links.snippetName(if (file == null || !file.isInLocalFileSystem) file?.name ?: "snippet.txt" else file.path)
         val bytes = text.toByteArray(Charsets.UTF_8)
-        AktarUploads.uploadInBackground(project, listOf(PendingFile(name, null) { bytes }), file) { AktarUploads.announce(project, it) }
+        AktarUploads.uploadInBackground(project, listOf(PendingFile(name, null, bytes.size.toLong()) { bytes }), file) { AktarUploads.announce(project, it) }
     }
 }
 

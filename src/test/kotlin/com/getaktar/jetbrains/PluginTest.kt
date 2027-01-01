@@ -24,6 +24,7 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 
 /** The plugin inside a headless IDE: what plugin.xml registers loads, and the editor pieces behave. */
 class PluginTest : BasePlatformTestCase() {
@@ -92,6 +93,20 @@ class PluginTest : BasePlatformTestCase() {
         val png = pending[0].read()
         assertEquals(0x89.toByte(), png[0])
         assertEquals('P'.code.toByte(), png[1])
+    }
+
+    fun `test a pasted image is only encoded when it's read`() {
+        val image = BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB)
+        val transferable = object : Transferable {
+            override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
+            override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.imageFlavor
+            override fun getTransferData(flavor: DataFlavor): Any = image
+        }
+        val pending = EditorUploads.pendingFromClipboard(transferable).single()
+        assertEquals(48L, pending.size)
+        // Drawn on after the paste: what's in the PNG says when it was made.
+        image.setRGB(1, 1, 0xFF336699.toInt())
+        assertEquals(0xFF336699.toInt(), ImageIO.read(pending.read().inputStream()).getRGB(1, 1))
     }
 
     fun `test link style and workspace variables come from the open file`() {

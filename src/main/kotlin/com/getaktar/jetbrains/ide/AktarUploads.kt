@@ -11,6 +11,8 @@ import com.getaktar.jetbrains.core.WorkspaceContext
 import com.getaktar.jetbrains.core.errorMessage
 import com.getaktar.jetbrains.s3.JavaHttpTransport
 import com.getaktar.jetbrains.s3.S3Client
+import com.getaktar.jetbrains.upload.PoolItem
+import com.getaktar.jetbrains.upload.UploadPool
 import com.getaktar.jetbrains.upload.UploadRequest
 import com.getaktar.jetbrains.upload.Uploader
 import com.intellij.ide.BrowserUtil
@@ -27,10 +29,12 @@ import com.intellij.openapi.util.Computable
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.datatransfer.StringSelection
+import java.util.concurrent.atomic.AtomicInteger
 
-/** A file waiting to go up: its bytes are read when it's its turn. */
-class PendingFile(val name: String, val file: VirtualFile? = null, val read: () -> ByteArray)
+/** A file waiting to go up: its bytes are read when it's its turn. `size` is about how much memory they take. */
+class PendingFile(val name: String, val file: VirtualFile? = null, val size: Long, val read: () -> ByteArray)
 
 data class UploadedFile(
     val url: String,
@@ -140,15 +144,15 @@ object AktarUploads {
     fun test(destination: DestinationConfig, credentials: StorageCredentials) = S3Client(destination, credentials, http).testConnection()
 
     /**
-     * Uploads files one after another in a cancellable background task, then
-     * hands what went up (in order) to `onDone` on the UI thread. `onDone`
+     * Uploads files, a few at a time, in a cancellable background task, then
+     * hands what went up (in the files' order) to `onDone` on the UI thread. `onDone`
      * isn't called when nothing could start.
      */
     fun uploadInBackground(project: Project?, files: List<PendingFile>, contextFile: VirtualFile?, onDone: (List<UploadedFile>) -> Unit) {
         if (files.isEmpty()) return
         val title = if (files.size == 1) "Aktar: uploading ${files[0].name}" else "Aktar: uploading ${files.size} files"
         object : Task.Backgroundable(project, title, true) {
-            private val done = ArrayList<UploadedFile>()
+            private var done: List<UploadedFile> = emptyList()
             private var started = false
 
             override fun run(indicator: ProgressIndicator) {
@@ -162,20 +166,24 @@ object AktarUploads {
                 }
                 started = true
                 val workspace = workspaceContext(project, contextFile ?: files.firstOrNull()?.file)
-                for ((index, file) in files.withIndex()) {
-                    if (indicator.isCanceled) break
-                    if (files.size > 1) {
-                        indicator.text2 = "${index + 1}/${files.size} ${file.name}"
-                        indicator.fraction = index.toDouble() / files.size
-                    }
+                val uploaded = arrayOfNulls<UploadedFile>(files.size)
+                val finished = AtomicInteger()
+                val send = { index: Int ->
+                    val file = files[index]
+                    if (files.size > 1) indicator.text2 = "${index + 1}/${files.size} ${file.name}"
                     try {
-                        val uploaded = upload(file.read(), file.name, destination, workspace)
-                        done.add(uploaded)
-                        AktarSettings.getInstance().remember(uploaded.url, uploaded.filename, uploaded.destination.name)
+                        uploaded[index] = upload(file.read(), file.name, destination, workspace)
                     } catch (error: Exception) {
                         val message = "Couldn’t upload ${file.name}: ${errorMessage(error)}"
                         ApplicationManager.getApplication().invokeLater { Notify.error(project, message) }
                     }
+                    if (files.size > 1) indicator.fraction = finished.incrementAndGet().toDouble() / files.size
+                }
+                try {
+                    UploadPool.run(files.map { PoolItem(it.name, it.size) }, AppExecutorUtil.getAppExecutorService(), { indicator.isCanceled }, send)
+                } finally {
+                    done = uploaded.filterNotNull()
+                    done.forEach { AktarSettings.getInstance().remember(it.url, it.filename, it.destination.name) }
                 }
             }
 

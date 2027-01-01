@@ -47,9 +47,39 @@ object Uploader {
     /** A template that can give two files the same key. */
     private fun mayCollide(template: String): Boolean = listOf("{short}", "{uuid}", "{random}", "{sha256}").none { template.contains(it) }
 
+    /** Keys being written now, by destination: not in the bucket yet, but taken. */
+    private val beingWritten = HashSet<Pair<String, String>>()
+
+    /** The key when neither the bucket nor an upload on its way has it, taken until [writeToFreeKey] is done. */
+    private fun take(client: Storage, destination: DestinationConfig, key: String): Boolean {
+        val entry = destination.id to key
+        synchronized(beingWritten) { if (!beingWritten.add(entry)) return false }
+        var free = false
+        try {
+            free = !client.objectExists(key)
+        } finally {
+            if (!free) release(destination, key)
+        }
+        return free
+    }
+
+    private fun release(destination: DestinationConfig, key: String) {
+        synchronized(beingWritten) { beingWritten.remove(destination.id to key) }
+    }
+
+    /** Writes under `key`, or the next free name. Uploads going on at the same time never pick the same one. */
+    private fun <T> writeToFreeKey(client: Storage, destination: DestinationConfig, key: String, write: (String) -> T): T {
+        val free = availableKey(client, destination, key)
+        try {
+            return write(free)
+        } finally {
+            release(destination, free)
+        }
+    }
+
     /** "a.png" taken: "a 2.png", "a 3.png"... as the Mac app names copies in the bucket browser. */
-    private fun availableKey(client: Storage, key: String): String {
-        if (!client.objectExists(key)) return key
+    private fun availableKey(client: Storage, destination: DestinationConfig, key: String): String {
+        if (take(client, destination, key)) return key
         val slash = key.lastIndexOf('/')
         val dot = key.lastIndexOf('.')
         val hasExtension = dot > slash + 1
@@ -57,7 +87,7 @@ object Uploader {
         val extension = if (hasExtension) key.substring(dot) else ""
         for (n in 2..1000) {
             val candidate = "$base $n$extension"
-            if (!client.objectExists(candidate)) return candidate
+            if (take(client, destination, candidate)) return candidate
         }
         throw IllegalStateException("No free name")
     }
@@ -112,8 +142,8 @@ object Uploader {
                 request.onProgress?.invoke(1.0)
                 return done(firstKey, true)
             }
-            val key = if (existing != null && client.kind == StorageKind.S3) availableKey(client, firstKey) else firstKey
-            return done(client.upload(key, data, UploadOptions(contentType, onProgress = request.onProgress)), false)
+            val write = { key: String -> done(client.upload(key, data, UploadOptions(contentType, onProgress = request.onProgress)), false) }
+            return if (existing != null && client.kind == StorageKind.S3) writeToFreeKey(client, request.destination, firstKey, write) else write(firstKey)
         }
 
         // The app never replaces a file: it picks "name 2" itself when the key is taken.
@@ -133,7 +163,7 @@ object Uploader {
             )
         }
 
-        val key = if (mayCollide(template)) availableKey(client, firstKey) else firstKey
-        return done(client.upload(key, data, UploadOptions(contentType, onProgress = request.onProgress)), false)
+        val write = { key: String -> done(client.upload(key, data, UploadOptions(contentType, onProgress = request.onProgress)), false) }
+        return if (mayCollide(template)) writeToFreeKey(client, request.destination, firstKey, write) else write(firstKey)
     }
 }
